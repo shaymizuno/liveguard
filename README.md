@@ -1,35 +1,45 @@
 # ⚡ LiveGuard
 
-> **Your AI sessions are running blind. LiveGuard fixes that.**
+> Your AI sessions are running blind.  
+> LiveGuard stops the bleed **before** it happens.
 
-A runtime cost governor for LLM streaming — not a dashboard, not a token counter.  
-A hard constraint system that kills runaway sessions before they drain your budget.
+**The runtime cost governor for LLM streaming.**  
+Not a dashboard. Not a token counter.  
+A hard constraint system that **kills runaway sessions** before they drain your budget.
 
 ```
 [LiveGuard] Cost: $0.38 (live estimate • adjusting)
             Rate: $0.27/min (stable)
             Budget: $5.00 (kill ~ $4.90 for safety)
+
+⚠  Loop signal + cost acceleration (2.1x growth)
+   Press K to kill — or wait for auto-kill
 ```
 
 -----
 
-## The problem
+## The pain every serious builder feels right now
 
-You’re running a long Claude/GPT session. A loop starts. The model hallucinates its way into infinity.  
-You look away for 30 seconds.  
-**$12 later**, you find out.
+You start a Claude Code session.  
+A loop kicks in. Tokens explode.  
+You look away for 30 seconds → **$12 gone**.
 
-Every streaming SDK lets this happen. None of them stop it.
+Or worse: hidden token inflation hits 2,206x, your $200 plan evaporates in 90 minutes, and you find out after.
+
+Every streaming SDK lets this happen.  
+None of them stop it.
+
+**LiveGuard does.**
 
 -----
 
-## What LiveGuard does
+## What LiveGuard actually does
 
-- **Kills the stream** the moment your budget is hit — hard stop, no overshoot
-- **Detects loops** using cost growth + output similarity — no false positives on legitimate long runs
-- **Preserves your output** — every partial response saved to `session/partial.md` before kill
-- **Never lies** — cost display never decreases, always labeled as estimate, buffer shown explicitly
-- **Works without you** — auto-kills on budget breach or loop detection, no user attention required
+- **Live burn-rate HUD** — real-time ticker with EMA smoothing (α=0.3), idle warnings, never lies
+- **Safe kill** — hard stop at 98% budget, kill threshold shown explicitly, partial output saved to `session/partial.md`
+- **Intelligent loop radar** — cost growth + output hash similarity combined (no false positives on legitimate long runs)
+- **Zero attention required** — auto-kills on budget breach or dangerous loops, no user presence needed
+- **Works everywhere** — Anthropic Claude, OpenAI GPT, or any async Python stream
 
 -----
 
@@ -41,20 +51,58 @@ pip install liveguard
 
 -----
 
-## Usage
+## Quickstart
+
+### Anthropic Claude
 
 ```python
 from liveguard import Guard, GuardedStream
+import anthropic
 
+client = anthropic.Anthropic()
 guard = Guard(budget=5.00)
 
 async with guard:
-    stream = await anthropic.messages.create(..., stream=True)
+    stream = await client.messages.create(
+        model="claude-sonnet-4-5",
+        max_tokens=4096,
+        messages=[{"role": "user", "content": "your task"}],
+        stream=True
+    )
     async for chunk in GuardedStream(stream, guard):
         print(chunk)
 ```
 
-That’s it. LiveGuard handles the rest.
+### OpenAI GPT
+
+```python
+from liveguard import Guard, GuardedStream
+import openai
+
+client = openai.AsyncOpenAI()
+guard = Guard(budget=5.00)
+
+async with guard:
+    stream = await client.chat.completions.create(
+        model="gpt-4o",
+        messages=[{"role": "user", "content": "your task"}],
+        stream=True
+    )
+    async for chunk in GuardedStream(stream, guard):
+        print(chunk)
+```
+
+-----
+
+## Why switch?
+
+|                        |Anthropic `/cost`|Passive monitors|**LiveGuard**|
+|------------------------|-----------------|----------------|-------------|
+|Live ticker             |❌                |❌               |✅            |
+|Safe kill               |❌                |❌               |✅            |
+|Loop detection          |❌                |❌               |✅            |
+|Output preserved on kill|❌                |❌               |✅            |
+|Works without you       |❌                |❌               |✅            |
 
 -----
 
@@ -62,30 +110,17 @@ That’s it. LiveGuard handles the rest.
 
 ```
 stream.py   — GuardedStream: sliding window token smoothing, locked buffer, drain-after-kill
-ticker.py   — LiveTicker: EMA rate (α=0.3), 0.5s throttle, idle warnings
-loop.py     — LoopDetector: hash similarity + cost growth, alternating cycle detection
+ticker.py   — LiveTicker: live HUD, EMA rate (α=0.3), 0.5s throttle, idle warnings
+loop.py     — LoopDetector: hash similarity + cost growth, alternating A→B→A→B detection
 guard.py    — Guard: budget cap (98%), async handle_kill, budget lock anti-oscillation
 session.py  — saves session/partial.md + timestamped JSON on every kill
 ```
 
 -----
 
-## Design principles
-
-**Stability > accuracy.**  
-Users tolerate estimation error. They don’t tolerate surprises.
-
-**Governor, not estimator.**  
-LiveGuard doesn’t try to be precise. It tries to be safe.
-
-**Single failure = uninstall.**  
-The HUD must feel invisible. The kill must feel safe. The output must never be lost.
-
------
-
 ## Test suite
 
-12 invariants, all enforced:
+12 invariants — all passing:
 
 ```
 ✅ Long streaming stability
@@ -110,9 +145,9 @@ pytest tests/ -v  # 12/12 in 0.07s
 
 ## Who this is for
 
-- Devs running long agent sessions locally
-- Anyone using Claude Code, Cursor, or custom LLM pipelines
-- Anyone who’s been surprised by an API bill
+- Heavy Claude Code / Cursor / Aider users tired of surprise bills
+- Devs running long agent sessions or debugging loops
+- Anyone who’s ever been hit by $42/hour or 2,206x token inflation
 
 -----
 
@@ -130,5 +165,6 @@ MIT
 -----
 
 <p align="center">
+  <b>Star if you're done bleeding money on blind AI sessions.</b><br>
   <sub>Built because every other tool watches the cost. LiveGuard controls it.</sub>
 </p>
